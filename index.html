@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Santai Tapi Sampai - Cabutan Bertuah</title>
+<style>
+  /* Kept deliberately flat: no blur, no background photo, no looping animation. */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background:#0f172a; color:#f1f5f9; font-family:system-ui,Segoe UI,Roboto,sans-serif; height:100vh; height:100dvh; overflow:hidden; }
+  button, input { font:inherit; }
+  button { cursor:pointer; border:0; border-radius:999px; padding:12px 22px; background:#1e293b; color:#f1f5f9; font-weight:700; }
+  button:disabled { opacity:.45; cursor:default; }
+  .gold { background:#f59e0b; color:#111827; }
+  .app { display:grid; grid-template-columns:minmax(0,1fr) 340px; grid-template-rows:minmax(0,1fr); gap:16px; padding:16px; height:100%; }
+  .stage { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; min-height:0; }
+  h1 { text-align:center; color:#fbbf24; font-size:clamp(20px,4.2vh,46px); font-weight:900; line-height:1.15; }
+  h1 small { display:block; color:#f1f5f9; font-size:.55em; font-weight:700; }
+  .wheelwrap { position:relative; width:min(100%, calc(100vh - 190px - 8vh)); width:min(100%, calc(100dvh - 190px - 8dvh)); aspect-ratio:1; flex:none; }
+  #wheel { width:100%; height:100%; will-change:transform; }
+  .pointer { position:absolute; top:-4px; left:50%; margin-left:-18px; border-left:18px solid transparent; border-right:18px solid transparent; border-top:38px solid #fff; z-index:2; }
+  .hub { position:absolute; inset:41%; border-radius:50%; background:#0f172a; display:flex; align-items:center; justify-content:center; font-size:clamp(18px,4vh,40px); font-weight:800; }
+  #ticker { font-size:clamp(18px,3.6vh,38px); font-weight:800; text-align:center; min-height:1.3em; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .controls { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  #btnSpin { min-width:180px; font-size:18px; }
+  aside { background:#111c33; border:1px solid #1e293b; border-radius:16px; padding:14px; display:flex; flex-direction:column; min-height:0; }
+  aside h2 { font-size:15px; margin-bottom:4px; }
+  .hint { color:#94a3b8; font-size:12px; margin-bottom:10px; }
+  #list { overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:8px; }
+  .win { flex:none; display:flex; align-items:center; gap:10px; text-align:left; border-radius:12px; padding:10px 12px; width:100%; }
+  .win span { flex:1; min-width:0; }
+  .win b { display:block; font-size:14px; }
+  .win small { display:block; color:#94a3b8; font-weight:400; font-size:11px; }
+  .win em { font-style:normal; background:#065f46; border-radius:8px; padding:4px 10px; font-size:15px; white-space:nowrap; }
+  #btnSync { margin-top:10px; font-size:13px; padding:10px; }
+  #btnSync.pending { background:#f59e0b; color:#111827; }
+  .foot { display:flex; justify-content:space-between; gap:8px; margin-top:10px; }
+  .foot button { font-size:12px; padding:8px 12px; }
+  #status { position:fixed; left:50%; transform:translateX(-50%); bottom:10px; background:#7f1d1d; padding:8px 16px; border-radius:10px; font-size:13px; z-index:30; }
+  .modal { position:fixed; inset:0; background:rgba(2,6,23,.9); display:flex; align-items:center; justify-content:center; padding:16px; z-index:20; }
+  .box { background:#111c33; border:1px solid #334155; border-radius:18px; padding:24px; width:min(100%,380px); text-align:center; display:flex; flex-direction:column; gap:14px; max-height:100%; }
+  .box.wide { width:min(100%,1100px); }
+  .box input { width:100%; text-align:center; font-size:28px; padding:10px; border-radius:12px; border:1px solid #475569; background:#0f172a; color:#fff; }
+  .row { display:flex; gap:10px; justify-content:center; }
+  .row button { flex:1; max-width:220px; margin:0 auto; }
+  .big { font-size:clamp(28px,6vw,76px); font-weight:900; color:#fbbf24; line-height:1.15; overflow-wrap:anywhere; }
+  .names { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; overflow-y:auto; min-height:0; }
+  .names div { background:#1e293b; border-radius:12px; padding:12px; font-size:18px; font-weight:800; }
+  .names small { display:block; font-weight:400; color:#94a3b8; font-size:12px; }
+  #qr { background:#fff; padding:12px; border-radius:12px; align-self:center; }
+  [hidden] { display:none !important; }
+  #fx { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:25; }
+
+  /* phone / tablet remote */
+  body.control .app { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+  body.control .wheelwrap, body.control #btnQr, body.control #ticker { display:none; }
+  body.control .controls button { padding:18px 28px; }
+  @media (max-width:760px) {
+    .app { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+    .wheelwrap { width:min(100%,40vh); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="stage">
+    <h1>SANTAI TAPI SAMPAI<small>SUARA NYATA, LANGKAH BERSAMA</small></h1>
+    <div class="wheelwrap">
+      <div class="pointer"></div>
+      <canvas id="wheel" width="1000" height="1000"></canvas>
+      <div class="hub" id="count">0</div>
+    </div>
+    <div id="ticker"></div>
+    <div class="controls">
+      <button id="btnSpin" class="gold">▶ Putar</button>
+      <button id="btnShot">⚡ Shotgun</button>
+    </div>
+  </main>
+  <aside>
+    <h2>🏆 Pemenang</h2>
+    <p class="hint">Tekan nama untuk masukkan nombor hadiah (jika perlu).</p>
+    <div id="list"></div>
+    <button id="btnSync"></button>
+    <div class="foot">
+      <button id="btnReload">⟳ Muat Semula</button>
+      <button id="btnQr">📱 Kawalan Telefon</button>
+    </div>
+  </aside>
+</div>
+
+<div id="status" hidden></div>
+<canvas id="fx"></canvas>
+
+<div class="modal" id="mResult" hidden>
+  <div class="box wide">
+    <h3>🎉 Tahniah!</h3>
+    <div id="result" style="display:contents"></div>
+    <button id="btnClose">Tutup</button>
+  </div>
+</div>
+
+<div class="modal" id="mPrize" hidden>
+  <form class="box" id="fPrize" novalidate>
+    <h3 id="prizeName"></h3>
+    <p class="hint">Nombor hadiah dari mangkuk (kosongkan untuk buang)</p>
+    <input id="prize" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off">
+    <p class="hint" id="prizeMsg"></p>
+    <div class="row">
+      <button type="button" data-close="mPrize">Batal</button>
+      <button class="gold" id="btnSave">Simpan</button>
+    </div>
+  </form>
+</div>
+
+<div class="modal" id="mShot" hidden>
+  <form class="box" id="fShot" novalidate>
+    <h3>⚡ Shotgun</h3>
+    <p class="hint">Berapa ramai pemenang serentak?</p>
+    <input id="shotCount" type="number" min="1" value="3">
+    <div class="row">
+      <button type="button" data-close="mShot">Batal</button>
+      <button class="gold">Cabut</button>
+    </div>
+  </form>
+</div>
+
+<div class="modal" id="mQr" hidden>
+  <div class="box">
+    <h3>Imbas untuk kawalan</h3>
+    <div id="qr"></div>
+    <button data-close="mQr">Tutup</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+<script>
+// >>> Paste your Apps Script web app URL (ends with /exec) here <<<
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbzkVE-Kgo5deNV9rh7i0btuC-cxUOg6hlTvizzGAqLbQ1fOpvSscP2zuJl3OnQ0gALGXQ/exec';
+
+const SPIN_MS = 6000;
+const COLORS = ['#4f46e5','#0284c7','#059669','#d97706','#db2777','#7c3aed','#0891b2','#65a30d'];
+const params = new URLSearchParams(location.search);
+const isControl = params.get('view') === 'control';
+const demo = params.has('demo');        // ?demo=150 runs with made-up names, no Google Sheet
+if (isControl) document.body.classList.add('control');
+
+const $ = id => document.getElementById(id);
+const canvas = $('wheel'), ctx = canvas.getContext('2d');
+const key = s => String(s).toUpperCase().replace(/\s+/g, ' ').trim();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const short = b => String(b).replace(/^cawangan\s+/i, '');
+
+let S = null;             // latest state from the server
+const seen = new Set();   // winners already shown on this device
+let hidden = new Set();   // winners still being animated, kept out of the list
+let offline = false, syncing = false;
+
+// Kept on the device so nothing is lost when the line drops (demo mode keeps nothing).
+const load = (k, d) => { try { return (!demo && JSON.parse(localStorage.getItem('santai_' + k))) || d; } catch (e) { return d; } };
+const store = (k, v) => { if (!demo) try { localStorage.setItem('santai_' + k, JSON.stringify(v)); } catch (e) {} };
+const outbox = load('outbox', { draws: [], prizes: {} });   // not yet confirmed by the sheet
+let busy = false, angle = 0, pool = [], editing = null, forcePrize = '';
+
+const fire = typeof window.confetti === "function" ? confetti.create($("fx"), { resize: true, useWorker: true }) : null;
+
+/* ---------- server ---------- */
+async function api(action, data = {}) {
+  if (demo) return demoApi(action, data);
+  const res = await fetch(GAS_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },  // lets the page read the reply
+    body: JSON.stringify({ action, ...data }),
+    signal: AbortSignal.timeout(20000)                        // do not hang on a weak line
+  });
+  const out = await res.json();
+  if (out.error) throw new Error(out.error);
+  return out;
+}
+
+function say(msg, ms = 4000) {
+  $('status').textContent = msg;
+  $('status').hidden = !msg;
+  clearTimeout(say.t);
+  if (msg && ms) say.t = setTimeout(() => { $('status').hidden = true; }, ms);
+}
+
+
+/* ---------- state ---------- */
+// Winners = what the sheet has, plus what this device has not managed to send yet.
+function winners() {
+  const have = new Set(S.winners.map(w => w.id));
+  return S.winners.concat(outbox.draws.filter(d => !have.has(d.id)))
+    .map(w => (w.id in outbox.prizes ? { ...w, prize: outbox.prizes[w.id] } : w));
+}
+
+function available(exclude = new Set()) {
+  const won = new Set(winners().filter(w => !exclude.has(w.id)).map(w => key(w.n)));
+  return S.people.filter(p => !won.has(key(p.n)));
+}
+
+function apply(s) {
+  if (!s || s.same) return;
+  if (S && Number(s.v) < Number(S.v)) return;   // ignore a late, older reply
+  const first = !S;
+  S = s;
+  store('state', S);
+  // drop from the outbox only what the sheet now shows
+  const saved = new Map(S.winners.map(w => [w.id, w]));
+  outbox.draws = outbox.draws.filter(d => !saved.has(d.id));
+  for (const [id, p] of Object.entries(outbox.prizes)) {
+    if (saved.has(id) && saved.get(id).prize === p) delete outbox.prizes[id];
+  }
+  store('outbox', outbox);
+  if (first) {
+    winners().forEach(w => seen.add(w.id));
+    build(available());
+  }
+  render();
+  checkForDraw();
+}
+
+function checkForDraw() {
+  if (busy || !S) return;
+  const all = winners();
+  const fresh = all.filter(w => !seen.has(w.id)).sort((a, b) => a.batch - b.batch);
+  if (fresh.length) play(all.filter(w => w.batch === fresh[0].batch));
+}
+
+async function play(group) {
+  busy = true;
+  hidden = new Set(group.map(w => w.id));
+  group.forEach(w => seen.add(w.id));
+  buttons(); render();
+  $('mResult').hidden = true;
+  const spin = group[0].mode === 'spin';
+  const before = available(hidden);
+
+  if (isControl) {
+    say('Cabutan sedang berjalan…', 0);
+    await sleep(spin ? SPIN_MS + 2500 : 1500);   // do not reveal before the big screen does
+    say('');
+  } else if (spin) {
+    build(before);
+    const i = pool.findIndex(p => key(p.n) === key(group[0].n));
+    if (i >= 0) await turnTo(i);                 // the winner stays on the wheel until the next draw
+  } else {
+    await sleep(600);
+    const out = new Set(group.map(w => key(w.n)));
+    build(before.filter(p => !out.has(key(p.n))));
+    $('ticker').textContent = '';
+  }
+
+  reveal(group);
+  busy = false; hidden = new Set(); buttons(); render();
+  checkForDraw();
+}
+
+/* ---------- sync ---------- */
+const pending = () => outbox.draws.length +
+  Object.keys(outbox.prizes).filter(id => !outbox.draws.some(d => d.id === id)).length;
+
+function syncButton() {
+  const n = pending(), b = $('btnSync');
+  b.classList.toggle('pending', n > 0);
+  b.textContent = syncing && n ? 'Menghantar…'
+    : n ? `⬆ Segerak Semula (${n} belum dihantar)` + (offline ? ' · tiada line' : '')
+    : offline ? '⚠ Tiada line' : '✓ Semua disimpan';
+}
+
+async function sync() {
+  if (syncing || !pending()) return;
+  syncing = true; syncButton();
+  try {
+    if (outbox.draws.length) apply(await api('record', { items: outbox.draws }));
+    for (const [id, prize] of Object.entries(outbox.prizes)) {
+      if (outbox.draws.some(d => d.id === id)) continue;       // its winner goes first
+      try {
+        const out = await api('prize', { id, prize, force: true });
+        if (outbox.prizes[id] === prize) delete outbox.prizes[id];
+        apply(out);
+      } catch (e) {
+        if (!e.message.includes('tidak dijumpai')) throw e;
+        delete outbox.prizes[id];                              // winner was removed from the sheet
+      }
+    }
+    offline = false;
+  } catch (e) {
+    offline = true;
+  } finally {
+    syncing = false;
+    store('outbox', outbox);
+    if (S) render(); else syncButton();
+  }
+}
+
+/* ---------- wheel ---------- */
+function build(list) {
+  pool = list;
+  $('count').textContent = pool.length;
+  ctx.clearRect(0, 0, 1000, 1000);
+  const n = pool.length;
+  if (!n) { ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(500, 500, 495, 0, Math.PI * 2); ctx.fill(); return; }
+  const arc = Math.PI * 2 / n;
+  const size = Math.max(10, Math.min(30, Math.PI * 2 * 390 / n * 0.72));
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + i * arc;
+    let c = i % COLORS.length;
+    if (i === n - 1 && c === 0 && n > 1) c = 1;  // avoid two same colours side by side
+    ctx.fillStyle = COLORS[c];
+    ctx.beginPath(); ctx.moveTo(500, 500); ctx.arc(500, 500, 495, a, a + arc); ctx.fill();
+    if (n > 160) continue;                        // too thin to read: the ticker shows names
+    ctx.save();
+    ctx.translate(500, 500); ctx.rotate(a + arc / 2);
+    ctx.fillStyle = '#fff'; ctx.font = `700 ${size}px system-ui,sans-serif`;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    let t = pool[i].n;
+    if (ctx.measureText(t).width > 370) {
+      while (t.length > 1 && ctx.measureText(t + '…').width > 370) t = t.slice(0, -1);
+      t += '…';
+    }
+    ctx.fillText(t, 478, 0);
+    ctx.restore();
+  }
+}
+
+// Time-based: lasts SPIN_MS on any screen. Only the finished picture is rotated.
+function turnTo(i) {
+  return new Promise(done => {
+    const n = pool.length, arc = 360 / n;
+    const jitter = (Math.random() - 0.5) * arc * 0.7;
+    const target = (360 - (i + 0.5) * arc + jitter + 360) % 360;
+    const from = angle % 360;
+    const delta = 360 * 6 + (target - from + 360) % 360;
+    const t0 = performance.now();
+    let shown = -1;
+    function frame(now) {
+      const t = Math.max(0, Math.min(1, (now - t0) / SPIN_MS));
+      angle = from + delta * (1 - Math.pow(1 - t, 4));
+      canvas.style.transform = `rotate(${angle}deg)`;
+      const under = Math.floor(((360 - angle % 360) % 360) / arc) % n;
+      if (under !== shown) { shown = under; $('ticker').textContent = pool[under].n; }
+      if (t < 1) requestAnimationFrame(frame); else done();
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+/* ---------- screen ---------- */
+function el(tag, text, cls) {                     // textContent only, so names cannot inject HTML
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+function render() {
+  const items = winners().filter(w => !hidden.has(w.id)).sort((a, b) => b.batch - a.batch);
+  const unsent = new Set(outbox.draws.map(d => d.id).concat(Object.keys(outbox.prizes)));
+  $('list').replaceChildren(...items.map(w => {
+    const b = el('button', undefined, 'win'), info = el('span');
+    info.append(el('b', w.n), el('small', short(w.b) + (unsent.has(w.id) ? ' · ⏳ belum dihantar' : '')));
+    b.append(info);
+    if (w.prize) b.append(el('em', 'No. ' + w.prize));
+    b.onclick = () => openPrize(w);
+    return b;
+  }));
+  if (!items.length) $('list').append(el('p', 'Belum ada pemenang.', 'hint'));
+  syncButton();
+}
+
+function reveal(group) {
+  const box = $('result');
+  if (group.length === 1) {
+    box.replaceChildren(el('div', group[0].n, 'big'), el('p', group[0].b));
+  } else {
+    const grid = el('div', undefined, 'names');
+    group.forEach(w => { const d = el('div', w.n); d.append(el('small', short(w.b))); grid.append(d); });
+    box.replaceChildren(grid);
+  }
+  $('mResult').hidden = false;
+  if (fire && !isControl) fire({ particleCount: 90, spread: 80, origin: { y: 0.65 }, ticks: 140 });
+}
+
+function buttons() { $('btnSpin').disabled = $('btnShot').disabled = busy; }
+
+/* ---------- actions ---------- */
+// Big screen: picks the winner itself, so it works without a line. Same odds for every row.
+function localDraw(count, mode) {
+  let left = available();
+  if (!left.length) return say('Tiada nama lagi dalam roda.');
+  const at = Date.now(), tag = 'd' + Math.random().toString(36).slice(2, 8);
+  for (let i = 0; i < count && left.length; i++) {
+    const p = left[Math.floor(Math.random() * left.length)];
+    left = left.filter(q => key(q.n) !== key(p.n));
+    outbox.draws.push({ id: `${at}-${tag}-${i}`, n: p.n, b: p.b, prize: '', batch: at, mode });
+  }
+  store('outbox', outbox);
+  checkForDraw();
+  sync();
+}
+
+// Phone: needs the line, because the big screen only hears about it through the sheet.
+async function draw(action, data = {}) {
+  if (busy) return;
+  if (!S) return say('Senarai nama belum dimuatkan.');
+  if (!isControl) return localDraw(action === 'spin' ? 1 : data.count, action);
+  $('btnSpin').disabled = $('btnShot').disabled = true;
+  try { apply(await api(action, data)); }
+  catch (e) { say(e.name === 'Error' ? e.message : 'Tiada line. Putar di skrin besar.'); }
+  buttons();
+}
+
+function openPrize(w) {
+  editing = w; forcePrize = '';
+  $('prizeName').textContent = w.n;
+  $('prize').value = w.prize;
+  $('prizeMsg').textContent = '';
+  $('mPrize').hidden = false;
+  $('prize').focus();
+}
+
+$('btnSpin').onclick = () => draw('spin');
+$('btnShot').onclick = () => { if (!busy) $('mShot').hidden = false; };
+$('fShot').onsubmit = e => {
+  e.preventDefault();
+  const count = parseInt($('shotCount').value, 10);
+  if (!(count > 0)) return;
+  $('mShot').hidden = true;
+  draw('shotgun', { count });
+};
+
+$('fPrize').onsubmit = e => {
+  e.preventDefault();
+  let value = $('prize').value.trim();
+  if (value && !/^\d{1,4}$/.test(value)) { $('prizeMsg').textContent = 'Nombor sahaja.'; return; }
+  if (value) value = String(Number(value));
+  const other = value && winners().find(w => w.id !== editing.id && w.prize === value);
+  if (other && forcePrize !== value) {
+    forcePrize = value;
+    $('prizeMsg').textContent = `No. ${value} sudah diambil oleh ${other.n}. Tekan Simpan sekali lagi jika betul.`;
+    return;
+  }
+  outbox.prizes[editing.id] = value;      // kept first, sent when the line allows
+  store('outbox', outbox);
+  $('mPrize').hidden = true;
+  render();
+  sync();
+};
+
+async function reload() {
+  if (busy) return;
+  try {
+    const s = await api('poll', { v: '' });
+    if (busy) return;                 // a spin started while we were waiting
+    S = null;
+    offline = false;
+    apply(s);
+    say('');
+  } catch (e) {
+    offline = true; syncButton();
+    say(S ? 'Tiada line. Guna senarai tersimpan.' : 'Tiada line. Senarai belum dimuatkan.');
+  }
+}
+
+$('btnSync').onclick = async () => {
+  if (!pending()) return reload();
+  await sync();
+  say(pending() ? 'Belum berjaya. Cuba lagi bila line pulih.' : 'Semua data sudah dihantar.');
+};
+$('btnReload').onclick = reload;
+$('btnClose').onclick = () => { $('mResult').hidden = true; };
+$('btnQr').onclick = () => {
+  $('qr').replaceChildren();
+  const url = location.origin + location.pathname + '?view=control';
+  if (window.QRCode) new QRCode($('qr'), { text: url, width: 220, height: 220 });
+  else $('qr').textContent = url;
+  $('mQr').hidden = false;
+};
+document.querySelectorAll('[data-close]').forEach(b => {
+  b.onclick = () => { $(b.dataset.close).hidden = true; };
+});
+
+async function poll() {
+  for (;;) {
+    await sleep(1500);
+    await sync();                                  // retries by itself too
+    try { apply(await api('poll', { v: S ? S.v : '' })); offline = false; }
+    catch (e) { offline = true; }
+    syncButton();
+  }
+}
+
+/* ---------- demo mode: everything stays in this tab ---------- */
+let demoState;
+async function demoApi(action, d) {
+  if (!demoState) {
+    const count = parseInt(params.get('demo'), 10) || 60;
+    const branches = ['Cawangan HISTEP', 'Cawangan Entomologi dan Pest', 'Cawangan Inspektorat dan Perundangan'];
+    demoState = { v: 1, winners: [], people: Array.from({ length: count }, (_, i) =>
+      ({ n: 'PESERTA CONTOH ' + (i + 1), b: branches[i % branches.length] })) };
+  }
+  const st = demoState;
+  if (action === 'spin' || action === 'shotgun') {
+    const won = new Set(st.winners.map(w => w.n));
+    let left = st.people.filter(p => !won.has(p.n));
+    if (!left.length) throw new Error('Tiada nama lagi dalam roda.');
+    const k = action === 'spin' ? 1 : d.count;
+    const batch = Date.now();
+    for (let i = 0; i < k && left.length; i++) {
+      const p = left[Math.floor(Math.random() * left.length)];
+      left = left.filter(q => q.n !== p.n);
+      st.winners.push({ id: batch + '-' + i, n: p.n, b: p.b, prize: '', batch, mode: action });
+    }
+    st.v++;
+  }
+  if (action === 'record') {
+    d.items.filter(x => !st.winners.some(w => w.id === x.id)).forEach(x => st.winners.push({ ...x }));
+    st.v++;
+  }
+  if (action === 'prize') {
+    const other = st.winners.find(w => w.id !== d.id && d.prize && w.prize === d.prize);
+    if (other && !d.force) return { dupe: other.n };
+    st.winners.find(w => w.id === d.id).prize = d.prize;
+    st.v++;
+  }
+  return JSON.parse(JSON.stringify(st));
+}
+
+/* ---------- start ---------- */
+window.addEventListener('beforeunload', e => { if (!demo && pending()) e.preventDefault(); });
+syncButton();
+if (demo || GAS_URL.startsWith('https://')) {
+  const cached = load('state', null);      // last known names, in case there is no line
+  if (cached) apply(cached);
+  reload();
+  poll();
+}
+else say('Letak URL Apps Script dalam index.html, atau cuba ?demo=100', 0);
+</script>
+</body>
+</html>
