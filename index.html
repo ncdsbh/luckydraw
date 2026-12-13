@@ -134,8 +134,18 @@
   <div class="box">
     <h3>Imbas untuk kawalan</h3>
     <div id="qr"></div>
+    <p class="hint">PIN diperlukan selepas imbas.</p>
     <button data-close="mQr">Tutup</button>
   </div>
+</div>
+
+<div class="modal" id="mPin" hidden>
+  <form class="box" id="fPin">
+    <h3>Masukkan PIN</h3>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off">
+    <p class="hint" id="pinMsg"></p>
+    <button class="gold" id="btnPin">Masuk</button>
+  </form>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -166,6 +176,7 @@ let offline = false, syncJob = null, manualSync = false;
 const load = (k, d) => { try { return (!demo && JSON.parse(localStorage.getItem('santai_' + k))) || d; } catch (e) { return d; } };
 const store = (k, v) => { if (!demo) try { localStorage.setItem('santai_' + k, JSON.stringify(v)); } catch (e) {} };
 const outbox = load('outbox', { draws: [], prizes: {} });   // not yet confirmed by the sheet
+let pin = load('pin', '');      // remembered on this device, so a reload works without a line
 let busy = false, angle = 0, pool = [], editing = null, forcePrize = '';
 
 const fire = typeof window.confetti === "function" ? confetti.create($("fx"), { resize: true, useWorker: true }) : null;
@@ -176,13 +187,16 @@ async function api(action, data = {}) {
   const res = await fetch(GAS_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },  // lets the page read the reply
-    body: JSON.stringify({ action, ...data }),
+    body: JSON.stringify({ action, pin, ...data }),
     signal: AbortSignal.timeout(20000)                        // do not hang on a weak line
   });
   const out = await res.json();
+  if (out.error === 'PIN') { askPin('PIN salah.'); throw new Error('PIN salah'); }
   if (out.error) throw new Error(out.error);
   return out;
 }
+
+function askPin(msg = '') { pin = ''; store('pin', ''); $('pinMsg').textContent = msg; $('mPin').hidden = false; }
 
 // Shows a spinner on a button until the job ends (at least 0.4 s, so it can be seen).
 async function working(btn, job) {
@@ -492,12 +506,33 @@ async function reload() {
     say('');
     return true;
   } catch (e) {
+    if (e.message === 'PIN salah') return false;
     offline = true; syncButton();
     say(S ? 'Tiada line. Guna senarai tersimpan.' : 'Tiada line. Senarai belum dimuatkan.');
     if (!S) $('list').replaceChildren(el('p', 'Senarai belum dimuatkan.', 'hint'));
     return false;
   }
 }
+
+$('fPin').onsubmit = e => {
+  e.preventDefault();
+  const entered = $('pin').value.trim();
+  if (!entered) return;
+  working($('btnPin'), async () => {
+    pin = entered;
+    $('pinMsg').textContent = '';
+    try {
+      const s = await api('poll', { v: '' });    // the script decides if the PIN is right
+      store('pin', pin);
+      $('mPin').hidden = true;
+      $('pin').value = '';
+      S = null;
+      apply(s);
+    } catch (err) {
+      if (err.message !== 'PIN salah') { pin = ''; $('pinMsg').textContent = 'Tiada line. Cuba lagi.'; }
+    }
+  });
+};
 
 $('btnSync').onclick = async () => {
   if (manualSync) return;
@@ -527,6 +562,7 @@ document.querySelectorAll('[data-close]').forEach(b => {
 async function poll() {
   for (;;) {
     await sleep(1500);
+    if (!pin && !demo) continue;                   // nothing happens before the PIN
     await sync();                                  // retries by itself too
     try { apply(await api('poll', { v: S ? S.v : '' })); offline = false; }
     catch (e) { offline = true; }
@@ -574,10 +610,12 @@ async function demoApi(action, d) {
 window.addEventListener('beforeunload', e => { if (!demo && pending()) e.preventDefault(); });
 syncButton();
 if (demo || GAS_URL.startsWith('https://')) {
-  const cached = load('state', null);      // last known names, in case there is no line
-  if (cached) apply(cached);
-  else $('list').replaceChildren(el('p', 'Memuatkan senarai nama…', 'hint loading'));
-  reload();
+  if (demo || pin) {
+    const cached = load('state', null);    // last known names, in case there is no line
+    if (cached) apply(cached);
+    else $('list').replaceChildren(el('p', 'Memuatkan senarai nama…', 'hint loading'));
+    reload();
+  } else askPin();
   poll();
 }
 else say('Letak URL Apps Script dalam index.html, atau cuba ?demo=100', 0);
