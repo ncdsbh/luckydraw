@@ -8,18 +8,20 @@
   /* Kept deliberately flat: no blur, no background photo, no looping animation. */
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background:#0f172a; color:#f1f5f9; font-family:system-ui,Segoe UI,Roboto,sans-serif; height:100vh; height:100dvh; overflow:hidden; }
+  body { background:#0f172a url('bg.jpg') center / cover no-repeat; }
   button, input { font:inherit; }
   button { cursor:pointer; border:0; border-radius:999px; padding:12px 22px; background:#1e293b; color:#f1f5f9; font-weight:700; }
   button:disabled { opacity:.45; cursor:default; }
   .gold { background:#f59e0b; color:#111827; }
   .app { display:grid; grid-template-columns:minmax(0,1fr) 340px; grid-template-rows:minmax(0,1fr); gap:16px; padding:16px; height:100%; }
   .stage { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; min-height:0; }
-  h1 { text-align:center; color:#fbbf24; font-size:clamp(20px,4.2vh,46px); font-weight:900; line-height:1.15; }
+  h1 { text-align:center; color:#fde047; background:#0b2a5b; border-bottom:5px solid #facc15; border-radius:16px; padding:6px 24px 8px; margin-bottom:8px; max-width:100%; font-size:clamp(20px,4vh,44px); font-weight:900; line-height:1.15; }
   h1 small { display:block; color:#f1f5f9; font-size:.55em; font-weight:700; }
-  .wheelwrap { position:relative; width:min(100%, calc(100vh - 190px - 8vh)); width:min(100%, calc(100dvh - 190px - 8dvh)); aspect-ratio:1; flex:none; }
+  .wheelwrap { border-radius:50%; box-shadow:0 0 0 6px #0b2a5b, 0 0 0 11px #facc15; position:relative; width:min(100%, calc(100vh - 225px - 8vh)); width:min(100%, calc(100dvh - 225px - 8dvh)); aspect-ratio:1; flex:none; }
   #wheel { width:100%; height:100%; will-change:transform; pointer-events:none; }
   .pointer { position:absolute; top:-4px; left:50%; margin-left:-18px; border-left:18px solid transparent; border-right:18px solid transparent; border-top:38px solid #fff; z-index:2; }
   .hub { position:absolute; inset:41%; border-radius:50%; background:#0f172a; display:flex; align-items:center; justify-content:center; font-size:clamp(18px,4vh,40px); font-weight:800; }
+  #ticker:not(:empty) { background:#0b2a5b; border-radius:12px; padding:0 20px; margin-top:6px; }
   #ticker { font-size:clamp(18px,3.6vh,38px); font-weight:800; text-align:center; min-height:1.3em; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .controls { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
   #btnSpin { min-width:180px; font-size:18px; }
