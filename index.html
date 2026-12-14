@@ -274,7 +274,7 @@ async function play(group) {
   buttons(); render();
   $('mResult').hidden = true;
   $('mQr').hidden = true;
-  if (isWatch) await sleep(3000);      // never run ahead of the big screen
+  if (isWatch) await sleep(1000);      // so phones do not run ahead of the big screen
   const spin = group[0].mode === 'spin';
   const before = available(hidden);
 
@@ -580,13 +580,19 @@ document.querySelectorAll('[data-close]').forEach(b => {
 });
 
 async function poll() {
+  let slow = false;                        // is the script struggling to answer?
   for (;;) {
-    await sleep(isWatch ? 6000 + Math.random() * 3000 : 1500);   // spectators ask less often
+    // spectators: about every second, but back off so they never crowd out the draw
+    await sleep(!isWatch ? 1500 : slow ? 6000 + Math.random() * 3000 : 800 + Math.random() * 400);
     if (isWatch && document.hidden) continue;                    // and not while the phone is away
     if (!pin && !demo && !isWatch) continue;                     // nothing happens before the PIN
     await sync();                                  // retries by itself too
-    try { apply(await api('poll', { v: S ? S.v : '' })); offline = false; }
-    catch (e) { offline = true; }
+    const asked = performance.now();
+    try {
+      apply(await api('poll', { v: S ? S.v : '' }));
+      offline = false;
+      slow = performance.now() - asked > 3000;
+    } catch (e) { offline = true; slow = true; }
     syncButton();
   }
 }
