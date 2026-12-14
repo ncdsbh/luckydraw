@@ -36,7 +36,7 @@
   .win em { font-style:normal; background:#065f46; border-radius:8px; padding:4px 10px; font-size:15px; white-space:nowrap; }
   #btnSync { margin-top:10px; font-size:13px; padding:10px; }
   #btnSync.pending { background:#f59e0b; color:#111827; }
-  .foot { display:flex; justify-content:space-between; gap:8px; margin-top:10px; }
+  .foot { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; margin-top:10px; }
   .foot button { font-size:12px; padding:8px 12px; }
   #status { position:fixed; left:50%; transform:translateX(-50%); bottom:10px; background:#7f1d1d; padding:8px 16px; border-radius:10px; font-size:13px; z-index:30; }
   .modal { position:fixed; inset:0; background:rgba(2,6,23,.9); display:flex; align-items:center; justify-content:center; padding:16px; z-index:20; }
@@ -56,6 +56,11 @@
   .loading::before { content:''; display:inline-block; width:1em; height:1em; margin-right:8px; vertical-align:-.15em; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:rot .7s linear infinite; }
   @keyframes rot { to { transform:rotate(360deg); } }
   #fx { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:25; }
+
+  /* spectator: nothing to press */
+  body.watch .controls, body.watch .foot, body.watch #btnSync, body.watch aside > .hint { display:none; }
+  body.watch .win { pointer-events:none; }
+  body.control #btnWatch { display:none; }
 
   /* phone / tablet remote */
   body.control .app { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
@@ -90,6 +95,7 @@
     <div class="foot">
       <button id="btnReload">⟳ Muat Semula</button>
       <button id="btnQr">📱 Kawalan Telefon</button>
+      <button id="btnWatch">👀 QR Penonton</button>
     </div>
   </aside>
 </div>
@@ -132,9 +138,9 @@
 
 <div class="modal" id="mQr" hidden>
   <div class="box">
-    <h3>Imbas untuk kawalan</h3>
+    <h3 id="qrTitle"></h3>
     <div id="qr"></div>
-    <p class="hint">PIN diperlukan selepas imbas.</p>
+    <p class="hint" id="qrHint"></p>
     <button data-close="mQr">Tutup</button>
   </div>
 </div>
@@ -158,8 +164,10 @@ const SPIN_MS = 6000;
 const COLORS = ['#4f46e5','#0284c7','#059669','#d97706','#db2777','#7c3aed','#0891b2','#65a30d'];
 const params = new URLSearchParams(location.search);
 const isControl = params.get('view') === 'control';
+const isWatch = params.get('view') === 'watch';   // spectators: look only
 const demo = params.has('demo');        // ?demo=150 runs with made-up names, no Google Sheet
 if (isControl) document.body.classList.add('control');
+if (isWatch) document.body.classList.add('watch');
 
 const $ = id => document.getElementById(id);
 const canvas = $('wheel'), ctx = canvas.getContext('2d');
@@ -173,8 +181,8 @@ let hidden = new Set();   // winners still being animated, kept out of the list
 let offline = false, syncJob = null, manualSync = false;
 
 // Kept on the device so nothing is lost when the line drops (demo mode keeps nothing).
-const load = (k, d) => { try { return (!demo && JSON.parse(localStorage.getItem('santai_' + k))) || d; } catch (e) { return d; } };
-const store = (k, v) => { if (!demo) try { localStorage.setItem('santai_' + k, JSON.stringify(v)); } catch (e) {} };
+const load = (k, d) => { try { return (!demo && !isWatch && JSON.parse(localStorage.getItem('santai_' + k))) || d; } catch (e) { return d; } };
+const store = (k, v) => { if (!demo && !isWatch) try { localStorage.setItem('santai_' + k, JSON.stringify(v)); } catch (e) {} };
 const outbox = load('outbox', { draws: [], prizes: {} });   // not yet confirmed by the sheet
 let pin = load('pin', '');      // remembered on this device, so a reload works without a line
 let busy = false, angle = 0, pool = [], editing = null, forcePrize = '';
@@ -187,7 +195,7 @@ async function api(action, data = {}) {
   const res = await fetch(GAS_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },  // lets the page read the reply
-    body: JSON.stringify({ action, pin, ...data }),
+    body: JSON.stringify(isWatch ? { action: 'watch', v: data.v } : { action, pin, ...data }),
     signal: AbortSignal.timeout(20000)                        // do not hang on a weak line
   });
   const out = await res.json();
@@ -253,7 +261,10 @@ function checkForDraw() {
   if (busy || !S) return;
   const all = winners();
   const fresh = all.filter(w => !seen.has(w.id)).sort((a, b) => a.batch - b.batch);
-  if (fresh.length) play(all.filter(w => w.batch === fresh[0].batch));
+  if (!fresh.length) return;
+  const next = isWatch ? fresh[fresh.length - 1] : fresh[0];
+  if (isWatch) fresh.filter(w => w.batch !== next.batch).forEach(w => seen.add(w.id));
+  play(all.filter(w => w.batch === next.batch));
 }
 
 async function play(group) {
@@ -262,6 +273,8 @@ async function play(group) {
   group.forEach(w => seen.add(w.id));
   buttons(); render();
   $('mResult').hidden = true;
+  $('mQr').hidden = true;
+  if (isWatch) await sleep(3000);      // never run ahead of the big screen
   const spin = group[0].mode === 'spin';
   const before = available(hidden);
 
@@ -407,7 +420,7 @@ function render() {
     }
     b.append(info);
     if (w.prize) b.append(el('em', 'No. ' + w.prize));
-    b.onclick = () => openPrize(w);
+    if (!isWatch) b.onclick = () => openPrize(w);
     return b;
   }));
   if (!items.length) $('list').append(el('p', 'Belum ada pemenang.', 'hint'));
@@ -424,6 +437,8 @@ function reveal(group) {
     box.replaceChildren(grid);
   }
   $('mResult').hidden = false;
+  clearTimeout(reveal.t);
+  if (isWatch) reveal.t = setTimeout(() => { $('mResult').hidden = true; }, 10000);
   if (fire && !isControl) fire({ particleCount: 90, spread: 80, origin: { y: 0.65 }, ticks: 140 });
 }
 
@@ -548,21 +563,27 @@ $('btnReload').onclick = () => {
   working($('btnReload'), async () => { if (await reload()) say('Senarai dikemas kini.', 2000); });
 };
 $('btnClose').onclick = () => { $('mResult').hidden = true; };
-$('btnQr').onclick = () => {
+function showQr(view, title, hint, size) {
   $('qr').replaceChildren();
-  const url = location.origin + location.pathname + '?view=control';
-  if (window.QRCode) new QRCode($('qr'), { text: url, width: 220, height: 220 });
+  const url = location.origin + location.pathname + '?view=' + view;
+  if (window.QRCode) new QRCode($('qr'), { text: url, width: size, height: size });
   else $('qr').textContent = url;
+  $('qrTitle').textContent = title;
+  $('qrHint').textContent = hint;
   $('mQr').hidden = false;
-};
+}
+$('btnQr').onclick = () => showQr('control', 'Imbas untuk kawalan (urus setia)', 'PIN diperlukan selepas imbas.', 220);
+$('btnWatch').onclick = () => showQr('watch', 'Imbas untuk menonton', 'Paparan sahaja, tiada PIN.',
+  Math.round(Math.min(420, innerHeight * 0.5, innerWidth * 0.6)));
 document.querySelectorAll('[data-close]').forEach(b => {
   b.onclick = () => { $(b.dataset.close).hidden = true; };
 });
 
 async function poll() {
   for (;;) {
-    await sleep(1500);
-    if (!pin && !demo) continue;                   // nothing happens before the PIN
+    await sleep(isWatch ? 6000 + Math.random() * 3000 : 1500);   // spectators ask less often
+    if (isWatch && document.hidden) continue;                    // and not while the phone is away
+    if (!pin && !demo && !isWatch) continue;                     // nothing happens before the PIN
     await sync();                                  // retries by itself too
     try { apply(await api('poll', { v: S ? S.v : '' })); offline = false; }
     catch (e) { offline = true; }
@@ -610,7 +631,7 @@ async function demoApi(action, d) {
 window.addEventListener('beforeunload', e => { if (!demo && pending()) e.preventDefault(); });
 syncButton();
 if (demo || GAS_URL.startsWith('https://')) {
-  if (demo || pin) {
+  if (demo || pin || isWatch) {
     const cached = load('state', null);    // last known names, in case there is no line
     if (cached) apply(cached);
     else $('list').replaceChildren(el('p', 'Memuatkan senarai nama…', 'hint loading'));
